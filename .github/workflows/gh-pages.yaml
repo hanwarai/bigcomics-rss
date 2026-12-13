@@ -1,11 +1,20 @@
-name: github pages publish
+name: gh-pages
 
+# 配信のみ。取得はこのワークフローでは行わない。
+#
+# bigcomics.jp の CloudFront が GitHub Actions の IP を 403 で弾くため、ここから
+# 取得しても空のフィードしか作れない。取得はユーザーの Mac 上の Claude ルーティンが
+# hanwarai/rss の tools/publish_bigcomics.py で行い、生成物を本リポジトリの feeds/ に
+# コミットして push する。このワークフローはそれを Pages に出すだけ。
 on:
   push:
     branches:
       - main
+    paths:
+      - "feeds/**"
+  # push イベントが起きなかったときの保険。取得しないので空振りしても無害
   schedule:
-    - cron: "0 */12 * * *"
+    - cron: "0 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,37 +27,6 @@ jobs:
       group: ${{ github.workflow }}-${{ github.ref }}
     steps:
       - uses: actions/checkout@v7
-
-      # uv 本体のバージョンは pyproject.toml の [dependency-groups] ci にピンしてあり、
-      # Dependabot (uv エコシステム) がそれを bump する。読み取りは ci.yaml と
-      # gh-pages.yaml で共有するためスクリプトに切り出してある
-      # (仕様は tests/test_resolve_uv_version.py が固定)。
-      - name: Resolve uv version
-        id: uv-version
-        run: .github/scripts/resolve-uv-version.sh >> "$GITHUB_OUTPUT"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          version: ${{ steps.uv-version.outputs.version }}
-          enable-cache: true
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: "pyproject.toml"
-
-      - name: Install the project
-        run: uv sync --locked --all-extras
-
-      - name: Type check
-        run: uv run mypy
-
-      - name: Run tests
-        run: uv run pytest
-
-      - name: Run main.py
-        run: uv run main.py
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
@@ -82,7 +60,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}
-          ISSUE_TITLE: "gh-pages scheduled run is failing"
+          ISSUE_TITLE: "gh-pages is failing"
           ISSUE_LABEL: ci-failure
         run: |
           set -euo pipefail
